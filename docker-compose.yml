@@ -1,0 +1,8 @@
+services:
+  mcp:
+    build: .
+    ports: ["3000:3000"]
+    environment:
+      PUBLIC_URL: http://localhost:3000
+      AUTH_MODE: builtin
+      AUTH_USERS: demo:change-me

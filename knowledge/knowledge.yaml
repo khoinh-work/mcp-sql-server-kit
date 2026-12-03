@@ -1,0 +1,54 @@
+# Business knowledge for the demo retail database.
+#
+# This file is the "knowledge library" half of the design: instead of writing one tool per
+# business question, you describe what the data MEANS here, and the agent looks it up with
+# the `search_knowledge` tool before writing SQL. Adding a new metric is a YAML edit, not a
+# new tool, so the tool list (and the prompt the model has to read on every call) stays small.
+
+metrics:
+  - name: net_revenue
+    description: Revenue after line discounts, completed orders only.
+    sql: |
+      SELECT SUM(oi.quantity * oi.unit_price * (1 - oi.discount)) AS net_revenue
+      FROM order_items oi JOIN orders o ON o.order_id = oi.order_id
+      WHERE o.status = 'completed'
+    notes: Cancelled and returned orders are excluded. Amounts are in USD.
+
+  - name: gross_margin
+    description: Net revenue minus product cost, completed orders only.
+    sql: |
+      SELECT SUM(oi.quantity * (oi.unit_price * (1 - oi.discount) - p.unit_cost)) AS gross_margin
+      FROM order_items oi
+      JOIN orders o ON o.order_id = oi.order_id
+      JOIN products p ON p.product_id = oi.product_id
+      WHERE o.status = 'completed'
+
+  - name: average_order_value
+    description: Net revenue divided by the number of completed orders.
+    sql: |
+      SELECT SUM(oi.quantity * oi.unit_price * (1 - oi.discount)) / COUNT(DISTINCT o.order_id) AS aov
+      FROM order_items oi JOIN orders o ON o.order_id = oi.order_id
+      WHERE o.status = 'completed'
+
+  - name: return_rate
+    description: Share of orders with status 'returned' among completed + returned orders.
+    sql: |
+      SELECT 1.0 * SUM(status = 'returned') / SUM(status IN ('completed','returned')) AS return_rate
+      FROM orders
+
+glossary:
+  - term: region
+    meaning: One of North, Central, South. Stored on stores.region, not on customers.
+  - term: channel
+    meaning: How the order was placed - store, online or phone (orders.channel).
+  - term: segment
+    meaning: Customer type - Consumer, Small business or Enterprise (customers.segment).
+  - term: discount
+    meaning: Fraction off the unit price on a line, e.g. 0.1 = 10 percent (order_items.discount).
+  - term: dates
+    meaning: Timestamps are ISO-8601 text in local time. Use substr(ordered_at, 1, 7) for the month in SQLite.
+
+rules:
+  - Always exclude cancelled orders from revenue unless the user explicitly asks for them.
+  - Revenue questions mean net revenue (after discount) unless the user says gross.
+  - Customer data has no names or contact details by design; do not try to identify individuals.
